@@ -62,6 +62,8 @@ internal static partial class Program
     {
         var pm = await Login(database, "pm", "01-Login");
         Assert(Controls<Label>(pm).Any(label => label.Text.Contains("Project Manager")), "U01 manager role");
+        var grid = Controls<DataGridView>(pm).Single();
+        Assert(grid.Visible && grid.Parent!.Top > Controls<ComboBox>(pm).First().Parent!.Bottom - 1, "main grid lies below the filter panel");
         await Capture(pm, "02-Main");
         Pass("U01");
 
@@ -86,6 +88,8 @@ internal static partial class Program
         Click(card, "Додати скриншот");
         await FileDialog(Path.Combine(Output, "01-Login.png"), "open");
         await WaitFor(() => Controls<Label>(card).Any(c => c.Text == "У БД збережено скриншотів: 1"), "saved attachment");
+        Assert(Controls<RichTextBox>(card).Single().Bottom < Button(card, "Додати скриншот").Top, "card description lies above the attachment action");
+        Assert(Button(card, "Зберегти").Bottom < Button(card, "Зберегти").Parent!.ClientSize.Height, "card save action fits in its viewport");
         await Capture(card, "06-Attachment");
         Pass("U05");
         Click(card, "Скасувати");
@@ -137,8 +141,9 @@ internal static partial class Program
         {
             var names = workbook.Worksheets.Select(sheet => sheet.Name);
             Assert(names.SequenceEqual(["Завдання", "Команда", "Записи часу"]), "U06 workbook sheets");
-            var entries = workbook.Worksheet("Записи часу").RowsUsed().Skip(1).ToList();
+            var entries = workbook.Worksheet("Записи часу").RowsUsed().Where(row => row.RowNumber() >= 5).ToList();
             Assert(entries.Count == 3, "U06 three time entries");
+            Assert(entries.Sum(row => row.Cell(5).GetDouble()) == 2.5, "U06 sprint time total");
             Assert(workbook.Worksheet("Завдання").CellsUsed().Any(c => c.GetString() == MainBug), "U06 expected work item");
         }
         Pass("U06");
@@ -224,7 +229,7 @@ internal static partial class Program
         Assert(GetWindowRect(handle, out var rect), "capture WindowRect " + name);
         var bounds = Rectangle.Intersect(Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom), SystemInformation.VirtualScreen);
         Assert(bounds.Width > 40 && bounds.Height > 40, "capture screen bounds " + name);
-        using var bitmap = new Bitmap(bounds.Width, bounds.Height);
+        using var bitmap = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format24bppRgb);
         using var graphics = Graphics.FromImage(bitmap);
         graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
         Assert(bitmap.GetPixel(bounds.Width / 2, bounds.Height / 2).A == 255, "opaque capture " + name);
