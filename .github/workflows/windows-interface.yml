@@ -1,15 +1,53 @@
 name: Windows interface verification
 on:
+  push:
+    branches: [verify/windows-interface]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: windows-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
-      - name: Check Windows session
-        shell: pwsh
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Check that the Windows desktop can capture the application
+        shell: powershell
         run: |
-          [System.Environment]::OSVersion.VersionString
-          [System.Environment]::UserInteractive
+          $ErrorActionPreference = 'Stop'
+          dotnet build DevTrackSystem/DevTrackSystem.csproj -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path evidence
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Write-Host "Interactive: $([System.Environment]::UserInteractive), displays: $([Windows.Forms.Screen]::AllScreens.Count)"
+          $app = Start-Process .\DevTrackSystem\bin\Release\net10.0-windows\DevTrackSystem.exe -PassThru
+          try {
+            $deadline = (Get-Date).AddSeconds(25)
+            do {
+              Start-Sleep -Milliseconds 300
+              $app.Refresh()
+              if ($app.HasExited) { throw "DevTrack exited with code $($app.ExitCode)" }
+            } until ($app.MainWindowTitle -like 'DevTrack System*' -or (Get-Date) -ge $deadline)
+            if ($app.MainWindowTitle -notlike 'DevTrack System*') { throw 'The DevTrack login window did not appear.' }
+            Write-Host "Visible window: $($app.MainWindowTitle)"
+            $bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $image = New-Object Drawing.Bitmap($bounds.Width, $bounds.Height)
+            $graphics = [Drawing.Graphics]::FromImage($image)
+            try {
+              $graphics.CopyFromScreen($bounds.Location, [Drawing.Point]::Empty, $bounds.Size)
+              $image.Save((Join-Path (Get-Location) 'evidence\desktop.png'), [Drawing.Imaging.ImageFormat]::Png)
+            } finally {
+              $graphics.Dispose()
+              $image.Dispose()
+            }
+          } finally {
+            Stop-Process -Id $app.Id -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: devtrack-windows-desktop-probe
+          path: evidence/
+          retention-days: 2
