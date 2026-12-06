@@ -1,0 +1,4 @@
+System.InvalidOperationException: U06 three time entries
+   at Program.Assert(Boolean value, String description) in D:\a\DevTrackSystem\DevTrackSystem\UIVerification\Program.cs:line 294
+   at Program.VerifyAsync(String database) in D:\a\DevTrackSystem\DevTrackSystem\UIVerification\Program.cs:line 140
+   at Program.<>c__DisplayClass7_0.<<Main>b__1>d.MoveNext() in D:\a\DevTrackSystem\DevTrackSystem\UIVerification\Program.cs:line 42
