@@ -63,22 +63,25 @@ internal sealed class WorkItemDialog : Form
     private void Build()
     {
         var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(24), AutoScroll = true };
-        panel.Controls.Add(LoginForm.MakeLabel("НАЗВА", 24, 16)); _title.SetBounds(24, 39, 720, 34); panel.Controls.Add(_title);
+        Controls.Add(panel);
+        panel.Controls.Add(LoginForm.MakeLabel("НАЗВА", 24, 16)); _title.SetBounds(24, 39, 720, 34); panel.Controls.Add(_title); _title.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         panel.Controls.Add(LoginForm.MakeLabel("ТИП", 24, 84)); _type.SetBounds(24, 107, 220, 32); panel.Controls.Add(_type);
         panel.Controls.Add(LoginForm.MakeLabel("ПРІОРИТЕТ", 264, 84)); _priority.SetBounds(264, 107, 220, 32); panel.Controls.Add(_priority);
         panel.Controls.Add(LoginForm.MakeLabel("СТАТУС", 504, 84)); _status.SetBounds(504, 107, 240, 32); panel.Controls.Add(_status);
         panel.Controls.Add(LoginForm.MakeLabel("ОЦІНКА (ГОДИНИ)", 24, 153)); _estimate.SetBounds(24, 176, 220, 32); panel.Controls.Add(_estimate);
-        panel.Controls.Add(LoginForm.MakeLabel("ОПИС / КРОКИ ВІДТВОРЕННЯ / ОЧІКУВАНИЙ РЕЗУЛЬТАТ", 24, 222)); _description.SetBounds(24, 246, 720, 270); _description.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right; panel.Controls.Add(_description);
+        panel.Controls.Add(LoginForm.MakeLabel("ОПИС / КРОКИ ВІДТВОРЕННЯ / ОЧІКУВАНИЙ РЕЗУЛЬТАТ", 24, 222)); _description.SetBounds(24, 246, 720, 270); panel.Controls.Add(_description); _description.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         _attach = LoginForm.MakeButton("Додати скриншот", 24, 532, 170, 34);
         _attach.Enabled = false;
         _attach.Click += async (_, _) => await AddImageAsync();
         panel.Controls.Add(_attach);
-        _attachments.SetBounds(210, 541, 530, 24); panel.Controls.Add(_attachments);
+        _attach.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+        _attachments.SetBounds(210, 541, 530, 24); panel.Controls.Add(_attachments); _attachments.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
         _save = LoginForm.MakeButton("Зберегти", 24, 580, 150, 36);
         _save.Enabled = false;
         _save.Click += async (_, _) => await SaveAsync();
         panel.Controls.Add(_save);
-        var cancel = new Button { Text = "Скасувати", Location = new Point(190, 580), Size = new Size(150, 36), DialogResult = DialogResult.Cancel }; panel.Controls.Add(cancel); Controls.Add(panel); CancelButton = cancel;
+        _save.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+        var cancel = new Button { Text = "Скасувати", Location = new Point(190, 580), Size = new Size(150, 36), DialogResult = DialogResult.Cancel }; panel.Controls.Add(cancel); cancel.Anchor = AnchorStyles.Bottom | AnchorStyles.Left; CancelButton = cancel;
         _status.DataSource = _user.Role switch
         {
             UserRole.Developer => new[] { WorkStatus.InProgress, WorkStatus.InTesting },

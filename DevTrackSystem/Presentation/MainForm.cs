@@ -19,7 +19,7 @@ public sealed class MainForm : Form
         _user = user;
         _service = new WorkItemService(databasePath);
         _timesheet = new TimesheetService(databasePath);
-        Text = "DevTrack System"; WindowState = FormWindowState.Maximized; MinimumSize = new Size(1060, 620); BackColor = Color.FromArgb(245, 247, 251);
+        Text = "DevTrack System"; WindowState = FormWindowState.Maximized; MinimumSize = new Size(1024, 620); BackColor = Color.FromArgb(245, 247, 251);
         BuildLayout();
         Shown += async (_, _) => await RunAsync(LoadProjectsAsync);
     }
@@ -28,8 +28,7 @@ public sealed class MainForm : Form
     {
         var top = new Panel { Dock = DockStyle.Top, Height = 78, BackColor = Color.FromArgb(28, 48, 82) };
         top.Controls.Add(new Label { Text = "DevTrack", Font = new Font("Segoe UI", 19, FontStyle.Bold), ForeColor = Color.White, Location = new Point(24, 18), AutoSize = true });
-        top.Controls.Add(new Label { Text = $"{_user.DisplayName}  •  {_user.Role switch { UserRole.ProjectManager => "Project Manager", UserRole.Developer => "Developer", _ => "QA" }}", Font = new Font("Segoe UI", 10), ForeColor = Color.FromArgb(215, 226, 242), AutoSize = true, Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(Width - 300, 29) });
-        Controls.Add(top);
+        top.Controls.Add(new Label { Text = $"{_user.DisplayName}  •  {_user.Role switch { UserRole.ProjectManager => "Project Manager", UserRole.Developer => "Developer", _ => "QA" }}", Font = new Font("Segoe UI", 10), ForeColor = Color.FromArgb(215, 226, 242), Dock = DockStyle.Right, Width = 300, Padding = new Padding(0, 0, 24, 0), TextAlign = ContentAlignment.MiddleRight });
 
         var filters = new Panel { Dock = DockStyle.Top, Height = 88, Padding = new Padding(24, 14, 24, 8), BackColor = Color.White };
         filters.Controls.Add(LoginForm.MakeLabel("ПРОЄКТ", 24, 8)); _projects.Location = new Point(24, 31); filters.Controls.Add(_projects);
@@ -37,10 +36,9 @@ public sealed class MainForm : Form
         var newProject = LoginForm.MakeButton("+ Проєкт / спринт", 480, 29, 160, 35); newProject.Enabled = _user.Role == UserRole.ProjectManager; newProject.Click += async (_, _) => await RunAsync(CreateProjectAsync); filters.Controls.Add(newProject);
         var newTask = LoginForm.MakeButton("+ Завдання", 650, 29, 126, 35); newTask.Enabled = _user.Role == UserRole.ProjectManager; newTask.Click += async (_, _) => await RunAsync(CreateTaskAsync); filters.Controls.Add(newTask);
         var edit = LoginForm.MakeButton("Відкрити", 786, 29, 105, 35); edit.Click += async (_, _) => await RunAsync(EditSelectedAsync); filters.Controls.Add(edit);
-        var log = LoginForm.MakeButton("Записати час", 901, 29, 130, 35); log.Click += async (_, _) => await RunAsync(LogTimeAsync); filters.Controls.Add(log);
+        var log = LoginForm.MakeButton("Записати час", 895, 29, 116, 35); log.Click += async (_, _) => await RunAsync(LogTimeAsync); filters.Controls.Add(log);
         _projects.SelectionChangeCommitted += async (_, _) => await RunAsync(LoadSprintsAsync);
         _sprints.SelectionChangeCommitted += async (_, _) => await RunAsync(LoadItemsAsync);
-        Controls.Add(filters);
 
         var content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(24, 18, 24, 20) };
         var headingRow = new Panel { Dock = DockStyle.Top, Height = 40 };
@@ -52,7 +50,6 @@ public sealed class MainForm : Form
             export.Dock = DockStyle.Right;
             export.Click += async (_, _) => await RunAsync(ExportTimesheetAsync);
             headingRow.Controls.Add(export);
-            export.BringToFront();
         }
         _summary.Dock = DockStyle.Top; _summary.Height = 30;
         _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "ID", DataPropertyName = "Id", FillWeight = 35 });
@@ -65,7 +62,7 @@ public sealed class MainForm : Form
         _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Виконавець", DataPropertyName = "AssigneeLabel", FillWeight = 100 });
         _grid.CellDoubleClick += async (_, _) => await RunAsync(EditSelectedAsync);
         content.Controls.Add(_grid); content.Controls.Add(_summary); content.Controls.Add(headingRow);
-        Controls.Add(content);
+        Controls.AddRange([content, filters, top]);
     }
 
     private async Task RunAsync(Func<Task> action)
