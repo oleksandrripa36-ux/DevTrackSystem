@@ -15,6 +15,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Exercise the Windows Forms interface
+        timeout-minutes: 3
         shell: pwsh
         run: |
           dotnet run -c Release --project UIVerification/UIVerification.csproj
@@ -23,8 +24,10 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          if (!(Test-Path evidence/results.json)) { exit 0 }
-          git add -- evidence/*.png evidence/results.json
+          if (!(Test-Path evidence)) { exit 0 }
+          $files = @(Get-ChildItem evidence -File | Where-Object { $_.Extension -in ".png", ".json", ".txt" })
+          if (!$files) { exit 0 }
+          git add -- @($files.FullName)
           git -c user.name="DevTrack verification" -c user.email="devtrack-verification@users.noreply.github.com" commit -m "Record Windows interface evidence"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           git push origin "HEAD:refs/heads/evidence/windows-$env:GITHUB_RUN_ID"

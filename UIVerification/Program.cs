@@ -14,6 +14,7 @@ internal static partial class Program
     private const string RejectedBug = "Баг: перевірка відхилення";
     private static readonly string Output = Path.GetFullPath("evidence");
     private static readonly List<string> Completed = [];
+    private static string checkpoint = "initializing";
 
     [STAThread]
     private static int Main()
@@ -21,6 +22,11 @@ internal static partial class Program
         Directory.CreateDirectory(Output);
         ApplicationConfiguration.Initialize();
         using var context = new ApplicationContext();
+        using var watchdog = new System.Threading.Timer(_ =>
+        {
+            File.WriteAllText(Path.Combine(Output, "error.txt"), "Timeout at " + checkpoint);
+            Environment.Exit(1);
+        }, null, TimeSpan.FromSeconds(85), Timeout.InfiniteTimeSpan);
         var testPath = Path.Combine(Path.GetTempPath(), "DevTrackUi-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(testPath);
         using (var db = new DevTrackDbContext(Path.Combine(testPath, "test.db")))
@@ -38,12 +44,13 @@ internal static partial class Program
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
+                File.WriteAllText(Path.Combine(Output, "error.txt"), ex.ToString());
                 exitCode = 1;
             }
             finally
             {
                 File.WriteAllText(Path.Combine(Output, "results.json"), JsonSerializer.Serialize(Completed));
-                context.ExitThread();
+                Environment.Exit(exitCode);
             }
         };
         timer.Start();
@@ -107,7 +114,7 @@ internal static partial class Program
         Click(rejected, "Зберегти");
         var warning = await NativeWindow("Не вдалося зберегти завдання");
         await CaptureNative(warning, "10-Rejected");
-        SendKeys.SendWait("{ENTER}");
+        SendKeys.Send("{ENTER}");
         await WaitFor(() => Button(rejected, "Зберегти").Enabled, "rejected status warning dismissed");
         Click(rejected, "Скасувати");
         await WaitFor(() => !rejected.Visible && FiltersReady(qa), "close rejected card");
@@ -124,7 +131,7 @@ internal static partial class Program
         await FileDialog(workbookPath, "save", "12-Save-XLSX");
         var success = await NativeWindow("DevTrack");
         await CaptureNative(success, "13-Export-succeeded");
-        SendKeys.SendWait("{ENTER}");
+        SendKeys.Send("{ENTER}");
         await WaitFor(() => File.Exists(workbookPath) && FiltersReady(pm), "saved workbook");
         using (var workbook = new XLWorkbook(workbookPath))
         {
@@ -194,10 +201,13 @@ internal static partial class Program
         var dialog = await NativeWindow(null);
         if (picture is not null) await CaptureNative(dialog, picture);
         Assert(dialog == GetForegroundWindow(), description + " file dialog focus");
-        SendKeys.SendWait("%n");
-        SendKeys.SendWait("^a");
-        SendKeys.SendWait(path);
-        SendKeys.SendWait("{ENTER}");
+        checkpoint = description + " file dialog input";
+        SendKeys.Send("%n");
+        await Task.Delay(200);
+        SendKeys.Send("^a");
+        SendKeys.Send(path);
+        await Task.Delay(200);
+        SendKeys.Send("{ENTER}");
         await WaitFor(() => !IsWindowVisible(dialog), description + " file dialog closed");
     }
 
@@ -256,6 +266,8 @@ internal static partial class Program
 
     private static async Task WaitFor(Func<bool> condition, string description)
     {
+        checkpoint = description;
+        Console.WriteLine("Waiting for " + description);
         var timer = System.Diagnostics.Stopwatch.StartNew();
         while (!condition())
         {
@@ -280,7 +292,12 @@ internal static partial class Program
     private static string? Status(Form form, string title) => Row(form, title).Cells[4].Value?.ToString();
     private static void SelectRow(Form form, string title) => Controls<DataGridView>(form).Single().CurrentCell = Row(form, title).Cells[1];
     private static void Assert(bool value, string description) { if (!value) throw new InvalidOperationException(description); }
-    private static void Pass(string test) { Completed.Add(test); Console.WriteLine("Passed " + test); }
+    private static void Pass(string test)
+    {
+        Completed.Add(test);
+        File.WriteAllText(Path.Combine(Output, "results.json"), JsonSerializer.Serialize(Completed));
+        Console.WriteLine("Passed " + test);
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT { public int Left, Top, Right, Bottom; }
