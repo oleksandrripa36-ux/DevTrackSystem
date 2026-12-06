@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.105.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.14" />
+    <Compile Include="../DevTrackSystem/Domain/*.cs" />
+    <Compile Include="../DevTrackSystem/Application/*.cs" />
+    <Compile Include="../DevTrackSystem/Infrastructure/*.cs" />
+  </ItemGroup>
+</Project>
