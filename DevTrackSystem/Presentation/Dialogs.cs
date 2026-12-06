@@ -50,6 +50,8 @@ internal sealed class WorkItemDialog : Form
     private readonly RichTextBox _description = new() { DetectUrls = true, AcceptsTab = true };
     private readonly Label _attachments = new() { AutoSize = true, ForeColor = Color.FromArgb(75, 90, 112) };
     private WorkItem? _item;
+    private Button _save = null!;
+    private Button _attach = null!;
 
     public WorkItemDialog(WorkItemService service, AppUser user, int sprintId, int? itemId)
     {
@@ -67,47 +69,127 @@ internal sealed class WorkItemDialog : Form
         panel.Controls.Add(LoginForm.MakeLabel("СТАТУС", 504, 84)); _status.SetBounds(504, 107, 240, 32); panel.Controls.Add(_status);
         panel.Controls.Add(LoginForm.MakeLabel("ОЦІНКА (ГОДИНИ)", 24, 153)); _estimate.SetBounds(24, 176, 220, 32); panel.Controls.Add(_estimate);
         panel.Controls.Add(LoginForm.MakeLabel("ОПИС / КРОКИ ВІДТВОРЕННЯ / ОЧІКУВАНИЙ РЕЗУЛЬТАТ", 24, 222)); _description.SetBounds(24, 246, 720, 270); _description.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right; panel.Controls.Add(_description);
-        var attach = LoginForm.MakeButton("Додати скриншот", 24, 532, 170, 34); attach.Click += async (_, _) => await AddImageAsync(); panel.Controls.Add(attach);
+        _attach = LoginForm.MakeButton("Додати скриншот", 24, 532, 170, 34);
+        _attach.Enabled = false;
+        _attach.Click += async (_, _) => await AddImageAsync();
+        panel.Controls.Add(_attach);
         _attachments.SetBounds(210, 541, 530, 24); panel.Controls.Add(_attachments);
-        var save = LoginForm.MakeButton("Зберегти", 24, 580, 150, 36); save.Click += async (_, _) => await SaveAsync(); panel.Controls.Add(save);
+        _save = LoginForm.MakeButton("Зберегти", 24, 580, 150, 36);
+        _save.Enabled = false;
+        _save.Click += async (_, _) => await SaveAsync();
+        panel.Controls.Add(_save);
         var cancel = new Button { Text = "Скасувати", Location = new Point(190, 580), Size = new Size(150, 36), DialogResult = DialogResult.Cancel }; panel.Controls.Add(cancel); Controls.Add(panel); CancelButton = cancel;
-        _status.Items.Clear();
-        var allowed = _user.Role switch { UserRole.Developer => new[] { WorkStatus.InProgress, WorkStatus.InTesting }, UserRole.QA => new[] { WorkStatus.Done }, _ => Enum.GetValues<WorkStatus>() };
-        foreach (var status in allowed) _status.Items.Add(status);
-        if (_user.Role != UserRole.ProjectManager) { _title.ReadOnly = true; _type.Enabled = false; _priority.Enabled = false; _estimate.Enabled = false; _description.ReadOnly = true; }
-        if (_user.Role == UserRole.QA) { _title.ReadOnly = true; _type.Enabled = false; _priority.Enabled = false; _estimate.Enabled = false; _description.ReadOnly = true; }
+        _status.DataSource = _user.Role switch
+        {
+            UserRole.Developer => new[] { WorkStatus.InProgress, WorkStatus.InTesting },
+            UserRole.QA => new[] { WorkStatus.Done },
+            _ => Enum.GetValues<WorkStatus>()
+        };
+        if (_user.Role != UserRole.ProjectManager)
+        {
+            _title.ReadOnly = true;
+            _type.Enabled = false;
+            _priority.Enabled = false;
+            _estimate.Enabled = false;
+            _description.ReadOnly = true;
+        }
     }
 
     private static ComboBox EnumCombo<T>() where T : struct, Enum => new() { DropDownStyle = ComboBoxStyle.DropDownList, DataSource = Enum.GetValues<T>() };
 
     private async Task LoadItemAsync()
     {
-        if (_itemId is null) { _item = new WorkItem { SprintId = _sprintId, Status = WorkStatus.ToDo, Type = WorkItemType.Feature, Priority = WorkPriority.Low, DescriptionRtf = "" }; return; }
-        _item = await _service.GetItemAsync(_itemId.Value);
-        if (_item is null) { MessageBox.Show(this, "Завдання не знайдено."); DialogResult = DialogResult.Cancel; Close(); return; }
-        _title.Text = _item.Title; _type.SelectedItem = _item.Type; _priority.SelectedItem = _item.Priority; _estimate.Value = (decimal)_item.EstimatedHours;
-        _status.SelectedItem = _status.Items.Contains(_item.Status) ? _item.Status : _status.Items[0];
-        try { _description.Rtf = _item.DescriptionRtf; } catch { _description.Text = _item.DescriptionRtf; }
-        _attachments.Text = $"У БД збережено скриншотів: {_item.Attachments.Count}";
+        try
+        {
+            if (_itemId is not int id)
+            {
+                _type.SelectedItem = WorkItemType.Feature;
+                _priority.SelectedItem = WorkPriority.Low;
+                _status.SelectedItem = WorkStatus.ToDo;
+                _attachments.Text = "Спочатку збережіть завдання, щоб додати скриншот.";
+                _save.Enabled = true;
+                return;
+            }
+
+            _item = await _service.GetItemAsync(id, _user.CompanyId)
+                ?? throw new InvalidOperationException("Завдання не знайдено.");
+            if (IsDisposed) return;
+
+            _title.Text = _item.Title;
+            _type.SelectedItem = _item.Type;
+            _priority.SelectedItem = _item.Priority;
+            _estimate.Value = Math.Clamp((decimal)_item.EstimatedHours, _estimate.Minimum, _estimate.Maximum);
+            _status.SelectedItem = _status.Items.Contains(_item.Status) ? _item.Status : _status.Items[0];
+            try
+            {
+                _description.Rtf = _item.DescriptionRtf;
+            }
+            catch (ArgumentException)
+            {
+                _description.Text = _item.DescriptionRtf;
+            }
+            ShowAttachmentCount(_item.Attachments.Count);
+            _save.Enabled = true;
+            _attach.Enabled = true;
+        }
+        catch (Exception ex)
+        {
+            if (IsDisposed) return;
+            MessageBox.Show(this, ex.Message, "Не вдалося відкрити завдання");
+            DialogResult = DialogResult.Cancel;
+        }
     }
+
+    private void ShowAttachmentCount(int count) => _attachments.Text = $"У БД збережено скриншотів: {count}";
 
     private async Task AddImageAsync()
     {
-        if (_item is null) return;
+        if (_itemId is not int id) return;
         using var picker = new OpenFileDialog { Filter = "Зображення|*.png;*.jpg;*.jpeg;*.gif;*.bmp", Multiselect = false };
         if (picker.ShowDialog(this) != DialogResult.OK) return;
-        try { await _service.AddAttachmentAsync(_item, picker.FileName); _attachments.Text = $"У БД збережено скриншотів: {_item.Attachments.Count}"; }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Не вдалося додати файл"); }
+
+        _attach.Enabled = false;
+        try
+        {
+            var count = await _service.AddAttachmentAsync(id, _user, picker.FileName);
+            if (!IsDisposed) ShowAttachmentCount(count);
+        }
+        catch (Exception ex)
+        {
+            if (!IsDisposed) MessageBox.Show(this, ex.Message, "Не вдалося додати файл");
+        }
+        finally
+        {
+            if (!IsDisposed) _attach.Enabled = true;
+        }
     }
 
     private async Task SaveAsync()
     {
-        if (_item is null) return;
-        if (_item.Id == 0 && string.IsNullOrWhiteSpace(_title.Text)) { MessageBox.Show(this, "Вкажіть назву завдання."); return; }
-        _item.Title = _itemId is null ? _title.Text.Trim() : _item.Title;
-        if (_user.Role == UserRole.ProjectManager) { _item.Type = (WorkItemType)_type.SelectedItem!; _item.Priority = (WorkPriority)_priority.SelectedItem!; _item.EstimatedHours = (double)_estimate.Value; _item.DescriptionRtf = _description.Rtf ?? ""; }
-        _item.Status = (WorkStatus)_status.SelectedItem!;
-        try { await _service.SaveAsync(_item, _user); DialogResult = DialogResult.OK; Close(); }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Заборонений перехід", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        if (_status.SelectedItem is not WorkStatus status ||
+            _type.SelectedItem is not WorkItemType type ||
+            _priority.SelectedItem is not WorkPriority priority)
+        {
+            MessageBox.Show(this, "Виберіть тип, пріоритет і статус.");
+            return;
+        }
+
+        var edit = new WorkItemEdit(_itemId, _sprintId, _title.Text, type, priority, status,
+            _description.Rtf ?? "", (double)_estimate.Value);
+        _save.Enabled = false;
+        try
+        {
+            await _service.SaveAsync(edit, _user);
+            if (!IsDisposed) DialogResult = DialogResult.OK;
+        }
+        catch (Exception ex)
+        {
+            if (!IsDisposed)
+                MessageBox.Show(this, ex.Message, "Не вдалося зберегти завдання", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            if (!IsDisposed) _save.Enabled = true;
+        }
     }
 }

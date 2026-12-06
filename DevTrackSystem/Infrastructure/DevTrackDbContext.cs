@@ -22,7 +22,7 @@ public sealed class DevTrackDbContext(string databasePath) : DbContext
         model.Entity<AppUser>().Property(x => x.Role).HasConversion<string>();
         model.Entity<WorkItem>().Property(x => x.Type).HasConversion<string>();
         model.Entity<WorkItem>().Property(x => x.Priority).HasConversion<string>();
-        model.Entity<WorkItem>().Property(x => x.Status).HasConversion<string>();
+        model.Entity<WorkItem>().Property(x => x.Status).HasConversion<string>().IsConcurrencyToken();
         model.Entity<WorkItem>().HasMany(x => x.Attachments).WithOne(x => x.WorkItem).HasForeignKey(x => x.WorkItemId).OnDelete(DeleteBehavior.Cascade);
         model.Entity<WorkItem>().HasMany(x => x.TimeEntries).WithOne(x => x.WorkItem).HasForeignKey(x => x.WorkItemId).OnDelete(DeleteBehavior.Cascade);
     }

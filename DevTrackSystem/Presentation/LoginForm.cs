@@ -1,19 +1,20 @@
 using DevTrackSystem.Application;
 using DevTrackSystem.Infrastructure;
+using DevTrackSystem.Domain;
 
 namespace DevTrackSystem.Presentation;
 
 public sealed class LoginForm : Form
 {
-    private readonly DevTrackDbContext _db;
-    private readonly TextBox _login = new() { PlaceholderText = "Логин", Text = "pm" };
+    private readonly string _databasePath;
+    private readonly TextBox _login = new() { PlaceholderText = "Логін", Text = "pm" };
     private readonly TextBox _password = new() { PlaceholderText = "Пароль", Text = "devtrack123", UseSystemPasswordChar = true };
     private readonly Label _message = new() { ForeColor = Color.Firebrick, AutoSize = true };
 
-    public LoginForm(DevTrackDbContext db)
+    public LoginForm(string databasePath)
     {
-        _db = db;
-        Text = "DevTrack System — Вход";
+        _databasePath = databasePath;
+        Text = "DevTrack System — Вхід";
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -37,10 +38,13 @@ public sealed class LoginForm : Form
 
     private async Task SignInAsync()
     {
-        var user = await new AuthService(_db).LoginAsync(_login.Text.Trim(), _password.Text);
+        AppUser? user;
+        await using (var db = new DevTrackDbContext(_databasePath))
+            user = await new AuthService(db).LoginAsync(_login.Text.Trim(), _password.Text);
+
         if (user is null) { _message.Text = "Неправильний логін або пароль."; return; }
         Hide();
-        using var form = new MainForm(_db, user);
+        using var form = new MainForm(_databasePath, user);
         form.ShowDialog(this);
         Close();
     }

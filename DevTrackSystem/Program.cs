@@ -11,8 +11,8 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         var dbPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevTrackSystem", "devtrack.db");
         Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
-        using var db = new DevTrackDbContext(dbPath);
-        DatabaseInitializer.InitializeAsync(db).GetAwaiter().GetResult();
-        System.Windows.Forms.Application.Run(new LoginForm(db));
+        using (var db = new DevTrackDbContext(dbPath))
+            DatabaseInitializer.InitializeAsync(db).GetAwaiter().GetResult();
+        System.Windows.Forms.Application.Run(new LoginForm(dbPath));
     }
 }
