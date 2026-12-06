@@ -1,0 +1,15 @@
+name: Windows interface verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check Windows session
+        shell: pwsh
+        run: |
+          [System.Environment]::OSVersion.VersionString
+          [System.Environment]::UserInteractive
