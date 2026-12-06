@@ -4,7 +4,7 @@ on:
     branches: [verify/windows-interface]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   verify:
     runs-on: windows-latest
@@ -14,40 +14,18 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
-      - name: Check that the Windows desktop can capture the application
-        shell: powershell
+      - name: Exercise the Windows Forms interface
+        shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
-          dotnet build DevTrackSystem/DevTrackSystem.csproj -c Release
+          dotnet run -c Release --project UIVerification/UIVerification.csproj
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          New-Item -ItemType Directory -Path evidence
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          Write-Host "Interactive: $([System.Environment]::UserInteractive), displays: $([Windows.Forms.Screen]::AllScreens.Count)"
-          $app = Start-Process .\DevTrackSystem\bin\Release\net10.0-windows\DevTrackSystem.exe -PassThru
-          try {
-            $deadline = (Get-Date).AddSeconds(25)
-            do {
-              Start-Sleep -Milliseconds 300
-              $app.Refresh()
-              if ($app.HasExited) { throw "DevTrack exited with code $($app.ExitCode)" }
-            } until ($app.MainWindowTitle -like 'DevTrack System*' -or (Get-Date) -ge $deadline)
-            if ($app.MainWindowTitle -notlike 'DevTrack System*') { throw 'The DevTrack login window did not appear.' }
-            Write-Host "Visible window: $($app.MainWindowTitle)"
-            $bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $image = New-Object Drawing.Bitmap($bounds.Width, $bounds.Height)
-            $graphics = [Drawing.Graphics]::FromImage($image)
-            try {
-              $graphics.CopyFromScreen($bounds.Location, [Drawing.Point]::Empty, $bounds.Size)
-              $image.Save((Join-Path (Get-Location) 'evidence\desktop.png'), [Drawing.Imaging.ImageFormat]::Png)
-            } finally {
-              $graphics.Dispose()
-              $image.Dispose()
-            }
-          } finally {
-            Stop-Process -Id $app.Id -ErrorAction SilentlyContinue
-          }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: devtrack-windows-desktop-probe
-          path: evidence/
-          retention-days: 2
+      - name: Preserve screenshots and test results
+        if: always()
+        shell: pwsh
+        run: |
+          if (!(Test-Path evidence/results.json)) { exit 0 }
+          git add -- evidence/*.png evidence/results.json
+          git -c user.name="DevTrack verification" -c user.email="devtrack-verification@users.noreply.github.com" commit -m "Record Windows interface evidence"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git push origin "HEAD:refs/heads/evidence/windows-$env:GITHUB_RUN_ID"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
